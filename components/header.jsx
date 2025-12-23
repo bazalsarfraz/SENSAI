@@ -23,7 +23,7 @@ const Header = async () => {
 
             <div className='flex items-center space-x-2 md:space-x-4'>
                 <SignedIn >
-                    <Link href={"/dashboad"}> 
+                    <Link href={"/dashboard"}> 
                         <Button>
                             <LayoutDashboard className='h-4 w-4'/>
                             <span className='hidden md:block'>Insdustry Insights</span>
@@ -32,7 +32,7 @@ const Header = async () => {
                 
 
                 <DropdownMenu>
-                    <DropdownMenuTrigger>
+                    <DropdownMenuTrigger asChild>
                         <Button>
                             <StarsIcon className='h-4 w-4'/>
                             <span className='hidden md:block'>Growth Tools</span>

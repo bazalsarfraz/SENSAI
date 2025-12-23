@@ -23,7 +23,10 @@ import useFetch from "@/hooks/use-fetch";
 import { useUser } from "@clerk/nextjs";
 import { entriesToMarkdown } from "@/app/lib/helper";
 import { resumeSchema } from "@/app/lib/schema";
-import html2pdf from "html2pdf.js/dist/html2pdf.min.js";
+
+// 1. IMPORT THE NEW LIBRARIES
+import { jsPDF } from "jspdf";
+import { toPng } from "html-to-image";
 
 export default function ResumeBuilder({ initialContent }) {
   const [activeTab, setActiveTab] = useState("edit");
@@ -56,14 +59,12 @@ export default function ResumeBuilder({ initialContent }) {
     error: saveError,
   } = useFetch(saveResume);
 
-  // Watch form fields for preview updates
   const formValues = watch();
 
   useEffect(() => {
     if (initialContent) setActiveTab("preview");
   }, [initialContent]);
 
-  // Update preview content when form values change
   useEffect(() => {
     if (activeTab === "edit") {
       const newContent = getCombinedContent();
@@ -71,7 +72,6 @@ export default function ResumeBuilder({ initialContent }) {
     }
   }, [formValues, activeTab]);
 
-  // Handle save result
   useEffect(() => {
     if (saveResult && !isSaving) {
       toast.success("Resume saved successfully!");
@@ -110,36 +110,72 @@ export default function ResumeBuilder({ initialContent }) {
       .join("\n\n");
   };
 
+  // --- NEW GENERATE PDF FUNCTION (html-to-image + jsPDF) ---
   const [isGenerating, setIsGenerating] = useState(false);
+
+ // ... imports remain the same
 
   const generatePDF = async () => {
     setIsGenerating(true);
     try {
       const element = document.getElementById("resume-pdf");
-      const opt = {
-        margin: [15, 15],
-        filename: "resume.pdf",
-        image: { type: "jpeg", quality: 0.98 },
-        html2canvas: { scale: 2 },
-        jsPDF: { unit: "mm", format: "a4", orientation: "portrait" },
-      };
+      if (!element) throw new Error("Resume element not found");
 
-      await html2pdf().set(opt).from(element).save();
+      // 1. Clone the element
+      const clone = element.cloneNode(true);
+
+      // 2. FORCE VISIBILITY: Place the clone on top of the screen (0,0)
+      //    but hide it behind the page content using z-index -9999.
+      //    This tricks the browser into rendering the pixels.
+      clone.style.position = "fixed";
+      clone.style.top = "0";
+      clone.style.left = "0";
+      clone.style.zIndex = "-9999"; 
+      clone.style.width = "210mm";
+      clone.style.height = "297mm";
+      clone.style.background = "white"; // Force white background
+      clone.style.color = "black";      // Force black text
+      clone.style.overflow = "hidden";
+
+      // 3. Append to body so it renders
+      document.body.appendChild(clone);
+
+      // 4. Wait a tiny bit for the browser to paint
+      await new Promise((resolve) => setTimeout(resolve, 100));
+
+      // 5. Capture the image using html-to-image
+      const dataUrl = await toPng(clone, { 
+        quality: 0.95,
+        backgroundColor: '#ffffff' // Ensure background is captured
+      });
+
+      // 6. Generate PDF
+      const pdf = new jsPDF();
+      const imgProps = pdf.getImageProperties(dataUrl);
+      const pdfWidth = pdf.internal.pageSize.getWidth();
+      const pdfHeight = (imgProps.height * pdfWidth) / imgProps.width;
+      
+      pdf.addImage(dataUrl, "PNG", 0, 0, pdfWidth, pdfHeight);
+      pdf.save("resume.pdf");
+
+      // 7. Clean up: Remove the ghost clone
+      document.body.removeChild(clone);
+
     } catch (error) {
       console.error("PDF generation error:", error);
+      toast.error("Failed to generate PDF");
     } finally {
       setIsGenerating(false);
     }
   };
+  // ---------------------------------------------------------
 
   const onSubmit = async (data) => {
     try {
       const formattedContent = previewContent
-        .replace(/\n/g, "\n") // Normalize newlines
-        .replace(/\n\s*\n/g, "\n\n") // Normalize multiple newlines to double newlines
+        .replace(/\n/g, "\n")
+        .replace(/\n\s*\n/g, "\n\n")
         .trim();
-
-      console.log(previewContent, formattedContent);
       await saveResumeFn(previewContent);
     } catch (error) {
       console.error("Save error:", error);
@@ -401,15 +437,31 @@ export default function ResumeBuilder({ initialContent }) {
               preview={resumeMode}
             />
           </div>
+
+          {/* ... inside TabsContent value="preview" ... */}
+
+          <div className="border rounded-lg">
+            <MDEditor
+              value={previewContent}
+              onChange={setPreviewContent}
+              height={800}
+              preview={resumeMode}
+            />
+          </div>
+
+          {/* ✅ FINAL CONTAINER STRUCTURE */}
+          {/* We keep this hidden via display:none. 
+              The generatePDF function clones it and makes the clone visible 
+              programmatically when you click download. */}
           <div className="hidden">
             <div id="resume-pdf">
-              <MDEditor.Markdown
-                source={previewContent}
-                style={{
-                  background: "white",
-                  color: "black",
-                }}
-              />
+               <MDEditor.Markdown
+                 source={previewContent}
+                 style={{
+                   background: "white",
+                   color: "black",
+                 }}
+               />
             </div>
           </div>
         </TabsContent>

@@ -164,6 +164,7 @@
   }
 }
 
+
 .hero-image-wrapper{
   perspective: 1000px;
   overflow: hidden;
@@ -177,3 +178,4 @@
 .hero-image.scrolled{
   transform: rotateX(0deg) scale(1) translateY(40px) !important; 
 }
+
